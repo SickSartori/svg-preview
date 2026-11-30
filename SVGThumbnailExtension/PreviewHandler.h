@@ -11,7 +11,7 @@
 
 #include "Common.h"
 
-#include <resvg.h>
+#include "ThumbnailProvider.h"
 
 // Explorer preview pane handler: shows the SVG fitted to the pane, centred on
 // a checkerboard so transparent areas are visible.
@@ -20,7 +20,7 @@ class CPreviewHandler : public IPreviewHandler, IOleWindow, IObjectWithSite, IIn
 private:
     LONG m_cRef;
     IUnknown* m_pSite;
-    resvg_render_tree* m_tree;
+    SvgTree m_tree;
     HWND m_hwndParent;
     RECT m_rc;
     HWND m_hwndPreview;

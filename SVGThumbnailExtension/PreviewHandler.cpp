@@ -18,11 +18,11 @@ const LONG kCheckerSize = 8; // checkerboard square, in pixels
 
 // Renders the SVG fitted and centred into an opaque width x height bitmap:
 // window colour around the image, a light checkerboard behind it.
-HBITMAP RenderPreview(const resvg_render_tree* tree, LONG width, LONG height)
+HBITMAP RenderPreview(const SvgTree& tree, LONG width, LONG height)
 {
     double scale;
     LONG imageWidth, imageHeight;
-    if(!FitSvg(tree, width - 2 * kMargin, height - 2 * kMargin,
+    if(!tree || !FitSvg(tree.get(), width - 2 * kMargin, height - 2 * kMargin,
                &scale, &imageWidth, &imageHeight)){
         return NULL;
     }
@@ -79,7 +79,6 @@ CPreviewHandler::CPreviewHandler()
     DllAddRef();
     m_cRef = 1;
     m_pSite = NULL;
-    m_tree = NULL;
     m_hwndParent = NULL;
     SetRectEmpty(&m_rc);
     m_hwndPreview = NULL;
@@ -207,11 +206,7 @@ STDMETHODIMP CPreviewHandler::DoPreview()
 STDMETHODIMP CPreviewHandler::Unload()
 {
     DestroyPreview();
-    if (m_tree)
-    {
-        resvg_tree_destroy(m_tree);
-        m_tree = NULL;
-    }
+    m_tree.reset();
     return S_OK;
 }
 
