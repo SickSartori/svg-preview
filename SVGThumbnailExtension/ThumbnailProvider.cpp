@@ -19,6 +19,10 @@
 #include <mutex>
 #include <vector>
 
+// Added to resvg's C API by deployment/Build.ps1: stops resvg from reading
+// files an SVG names in <image href>, so a thumbnail never opens a UNC path.
+extern "C" void resvg_options_disable_external_files(resvg_options* opt);
+
 namespace {
 
 // Work handed to a worker thread. Both the caller and the worker hold a
@@ -115,6 +119,7 @@ const resvg_options* sharedOptions()
     static std::once_flag once;
     std::call_once(once, []() {
         options = resvg_options_create();
+        resvg_options_disable_external_files(options);
         resvg_options_load_system_fonts(options);
     });
     return options;

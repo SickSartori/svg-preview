@@ -156,6 +156,22 @@ function Build-Resvg {
         Assert-LastExitCode 'Failed to checkout resvg version'
     }
 
+    # Add one function to the C API: an option that stops resvg from reading
+    # files an SVG names in <image href>. Without it a downloaded SVG could make
+    # Explorer open \\server\share paths, sending the user's NTLM credentials.
+    # data: URLs keep working. Re-applied on a clean file every build.
+    $cApi = Join-Path $resvgSrcDir 'crates/c-api/lib.rs'
+    git -C $resvgSrcDir checkout -- crates/c-api/lib.rs
+    Assert-LastExitCode 'Failed to reset the resvg C API'
+    Add-Content -Path $cApi -Value @'
+
+/// SVG Preview: never read files named by `<image href>` (local or UNC paths).
+#[unsafe(no_mangle)]
+pub extern "C" fn resvg_options_disable_external_files(opt: *mut resvg_options) {
+    cast_opt(opt).image_href_resolver.resolve_string = Box::new(|_, _| None);
+}
+'@
+
     $rustTarget = $rustTargetMap[$Architecture]
 
     rustup target add $rustTarget

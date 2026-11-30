@@ -60,6 +60,24 @@ jobs:
           }
           if ($failed -gt 0) { exit 1 }
 
+      - name: Check that an SVG cannot make the DLL read a file
+        shell: pwsh
+        run: |
+          $harness = "var\build\${{ matrix.arch }}\Release\ThumbnailTestHarness.exe"
+          $dll = "var\build\${{ matrix.arch }}\Release\SvgPreview.dll"
+          & $harness $dll test\security\external-image.svg var\external.png 64
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Add-Type -AssemblyName System.Drawing
+          $bitmap = [System.Drawing.Bitmap]::new((Resolve-Path var\external.png).Path)
+          for ($y = 0; $y -lt $bitmap.Height; $y++) {
+            for ($x = 0; $x -lt $bitmap.Width; $x++) {
+              if ($bitmap.GetPixel($x, $y).A -ne 0) {
+                Write-Host "::error::the external image was loaded"
+                exit 1
+              }
+            }
+          }
+
       - name: Upload installer
         uses: actions/upload-artifact@v4
         with:

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Must render empty: SVG Preview never reads files an SVG names, which on
+       a UNC path would send the user's NTLM credentials to that server.
+       CI runs the harness from the repository root, where this path exists. -->
+  <image href="docs/logo.png" width="100" height="100"/>
+</svg>
