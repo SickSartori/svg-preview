@@ -34,6 +34,12 @@ A preview handler registered for the current user only, such as the SVG preview 
 
 Width and height in pixels show up in the details pane, in the tooltip and in the Details tab of the Properties dialog. In the Details view, right-click a column header and add **Dimensions**, **Width** or **Height** to sort a folder of icons by size.
 
+## Thumbnail background
+
+Thumbnails are transparent by default, so a white icon is invisible on Explorer's white background. The installer lets you pick a checkerboard, light gray or dark gray background instead. To change it later without reinstalling, set it for your account (0 transparent, 1 checkerboard, 2 light gray, 3 dark gray) and then clear the thumbnail cache (see Troubleshooting):
+
+    reg add HKCU\Software\SvgPreview /v ThumbnailBackground /t REG_DWORD /d 1 /f
+
 ## Copy as PNG
 
 Right-click an `.svg` or `.svgz` file and choose **Copy as PNG** (on Windows 11, under **Show more options**), then a size: 256, 512, 1024 or 2048 px on the longest side. The image goes on the clipboard as PNG with transparency, for browsers, Office, Figma or Slack, and as a plain bitmap on white for older programs.

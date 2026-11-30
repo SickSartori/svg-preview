@@ -44,6 +44,10 @@ HBITMAP RenderSvgDib(const SvgTree& tree, resvg_transform transform,
 // (not premultiplied) BGRA. NULL on failure or timeout.
 HBITMAP RenderSvgThumbnail(const SvgTree& tree, LONG size);
 
+// Composites a RenderSvgThumbnail bitmap over the background the user chose
+// for thumbnails (registry value ThumbnailBackground), if any.
+void ApplyThumbnailBackground(HBITMAP bitmap);
+
 class CThumbnailProvider : public IThumbnailProvider, IObjectWithSite, IInitializeWithStream
 {
 private:

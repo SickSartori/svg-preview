@@ -70,6 +70,20 @@ Source: "..\var\licenses\resvg-MIT.txt"; DestDir: "{app}\license\";
 Source: "..\var\licenses\resvg-APACHE.txt"; DestDir: "{app}\license\";
 Source: "..\LICENSE.md"; DestDir: "{app}\license\";
 
+[Tasks]
+; Read by the DLL as ThumbnailBackground; HKCU\Software\SvgPreview overrides it per user.
+Name: "bgnone"; Description: "Transparent (default)"; GroupDescription: "Thumbnail background, so white or light icons stay visible:"; Flags: exclusive
+Name: "bgchecker"; Description: "Checkerboard"; GroupDescription: "Thumbnail background, so white or light icons stay visible:"; Flags: exclusive unchecked
+Name: "bglight"; Description: "Light gray"; GroupDescription: "Thumbnail background, so white or light icons stay visible:"; Flags: exclusive unchecked
+Name: "bgdark"; Description: "Dark gray"; GroupDescription: "Thumbnail background, so white or light icons stay visible:"; Flags: exclusive unchecked
+
+[Registry]
+Root: HKLM; Subkey: "Software\SvgPreview"; Flags: uninsdeletekey
+Root: HKLM; Subkey: "Software\SvgPreview"; ValueType: dword; ValueName: "ThumbnailBackground"; ValueData: 0; Tasks: bgnone
+Root: HKLM; Subkey: "Software\SvgPreview"; ValueType: dword; ValueName: "ThumbnailBackground"; ValueData: 1; Tasks: bgchecker
+Root: HKLM; Subkey: "Software\SvgPreview"; ValueType: dword; ValueName: "ThumbnailBackground"; ValueData: 2; Tasks: bglight
+Root: HKLM; Subkey: "Software\SvgPreview"; ValueType: dword; ValueName: "ThumbnailBackground"; ValueData: 3; Tasks: bgdark
+
 [Code]
 
 // Runs the given uninstaller silently if its registry entry exists.

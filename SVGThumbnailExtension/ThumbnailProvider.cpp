@@ -288,6 +288,55 @@ HBITMAP RenderSvgThumbnail(const SvgTree& tree, LONG size)
 }
 
 
+namespace {
+
+// Background behind thumbnails, so white or very light icons stay visible:
+// DWORD ThumbnailBackground in HKCU\Software\SvgPreview, else in HKLM (set by
+// the installer). 0 transparent (default), 1 checkerboard, 2 light, 3 dark.
+DWORD ThumbnailBackground()
+{
+    for(HKEY root : {HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE}){
+        DWORD value = 0, size = sizeof(value);
+        if(SHGetValueW(root, L"Software\\SvgPreview", L"ThumbnailBackground",
+                       NULL, &value, &size) == ERROR_SUCCESS){
+            return value <= 3 ? value : 0;
+        }
+    }
+    return 0;
+}
+
+} // namespace
+
+void ApplyThumbnailBackground(HBITMAP bitmap)
+{
+    const DWORD mode = ThumbnailBackground();
+    DIBSECTION dib;
+    if(mode == 0 || GetObject(bitmap, sizeof(dib), &dib) == 0 || dib.dsBm.bmBits == NULL){
+        return;
+    }
+
+    // Straight BGRA over the background, made opaque.
+    const LONG width = dib.dsBm.bmWidth, height = dib.dsBm.bmHeight;
+    const LONG square = (std::max)(4l, (std::max)(width, height) / 32);
+    unsigned char* px = static_cast<unsigned char*>(dib.dsBm.bmBits);
+    for(LONG y = 0; y < height; y++){
+        for(LONG x = 0; x < width; x++, px += 4){
+            unsigned bg;
+            if(mode == 1){
+                bg = ((x / square + y / square) & 1) ? 0xCC : 0xFF;
+            }
+            else{
+                bg = mode == 2 ? 0xF3 : 0x20;
+            }
+            const unsigned a = px[3];
+            for(int c = 0; c < 3; c++){
+                px[c] = (unsigned char)((px[c] * a + bg * (255 - a) + 127) / 255);
+            }
+            px[3] = 255;
+        }
+    }
+}
+
 CThumbnailProvider::CThumbnailProvider()
 {
     DllAddRef();
@@ -407,6 +456,7 @@ STDMETHODIMP CThumbnailProvider::GetThumbnail(UINT cx,
         return E_FAIL;
     }
 
+    ApplyThumbnailBackground(bitmap);
     *phbmp = bitmap;
     return S_OK;
 }
