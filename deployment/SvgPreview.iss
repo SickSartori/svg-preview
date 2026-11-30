@@ -23,9 +23,14 @@ OutputDir=..\var\installer
 OutputBaseFilename="svg_preview_{#arch}"
 SetupIconFile=assets\SvgPreview.ico
 UninstallDisplayIcon={app}\SvgPreview.ico
-Compression=lzma
+Compression=lzma2/max
 SolidCompression=yes
 ChangesAssociations=yes
+; With /DSign (Build.ps1 -Sign): the installer and the uninstaller inside it are code signed.
+#ifdef Sign
+SignTool=sign
+SignedUninstaller=yes
+#endif
 ; This is to support both IS 5 and 6
 #if arch == 'x64'
 #ifdef commonpf64
@@ -42,7 +47,9 @@ DefaultDirName="{pf32}\SvgPreview"
 #endif
 
 #if arch == "x64"
-ArchitecturesInstallIn64BitMode=x64
+; x64os, not x64compatible: Explorer on ARM64 Windows is native and cannot load an x64 DLL.
+ArchitecturesAllowed=x64os
+ArchitecturesInstallIn64BitMode=x64os
 #else
 ArchitecturesInstallIn64BitMode=
 #endif
@@ -52,7 +59,6 @@ Name: "en"; MessagesFile: "compiler:Default.isl"; LicenseFile: "..\LICENSE.md"
 
 [Files]
 ; NOTE: Don't use "Flags: ignoreversion" on any shared system files
-Source: "..\var\dist\{#arch}\release\*"; DestDir: "{app}"; Flags: recursesubdirs
 Source: "..\var\dist\{#arch}\release\SvgPreview.dll"; DestDir: "{app}"; Flags: regserver
 Source: "assets\SvgPreview.ico"; DestDir: "{app}";
 ; Licenses
@@ -73,12 +79,10 @@ Begin
   End;
 End;
 
-// Automatically uninstalls previously installed versions, then installs the
-// VC runtime before the DLL gets registered (issue tibold#75).
+// Automatically uninstalls previously installed versions. The DLL links the
+// C runtime statically, so no VC redistributable is needed (issue tibold#75).
 // IMPORTANT NOTE: AppIds are hardcoded below, since ExpandConstant did not want to substitute them!
 Procedure CurStepChanged(CurStep: TSetupStep);
-Var
-  ResultCode: Integer;
 Begin
   If (CurStep = ssInstall) Then Begin
     // Previous SVG Preview versions
@@ -86,7 +90,5 @@ Begin
     // Legacy SVG See (upstream), which would otherwise keep a competing
     // thumbnail handler registered for .svg
     UninstallIfPresent('Software\Microsoft\Windows\CurrentVersion\Uninstall\{4CA20D9A-98AC-4DD6-9C16-7449F29AC08A}_is1');
-    ExtractTemporaryFile(ExpandConstant('vc_redist.{#arch}.exe'));
-    Exec(ExpandConstant('{tmp}\vc_redist.{#arch}.exe'), '/install /passive /norestart', '', SW_SHOWNORMAL, ewWaitUntilTerminated,ResultCode);
   End;
 End;

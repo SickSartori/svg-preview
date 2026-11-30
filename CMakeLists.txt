@@ -5,6 +5,10 @@ project(SvgPreview VERSION 2.0.1 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# Static CRT, so the installer does not have to ship and run vc_redist.
+# resvg must match: Build.ps1 builds it with -C target-feature=+crt-static.
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
 # Metadata embedded into the DLL's Win32 version resource
 # (shown in Explorer > Properties > Details).
 set(SVGPREVIEW_PRODUCT     "SVG Preview")

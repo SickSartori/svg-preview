@@ -40,7 +40,7 @@ Installing SVG Preview automatically removes previous versions, including the or
 
 ### Code signing
 
-Release installers are Authenticode-signed. Free code signing is provided by [SignPath.io](https://signpath.io), with a certificate issued by the [SignPath Foundation](https://signpath.org). See [deployment/SIGNING.md](deployment/SIGNING.md) for details.
+From version 2.0.2 the installer, its uninstaller and the DLL are Authenticode-signed with a Certum Open Source Developer certificate issued to Gabriel Sartori. Earlier releases are unsigned, so Windows SmartScreen may show an "unknown publisher" prompt for them. See [deployment/SIGNING.md](deployment/SIGNING.md) for details.
 
 ## Troubleshooting
 
@@ -66,12 +66,11 @@ This may happen if the system already contains cached thumbnails for the SVGs yo
 
 ### Method 3:
 
-Kill `explorer.exe` and delete the icon cache manually
-([ref](https://superuser.com/questions/342052/how-to-get-svg-thumbnails-in-windows-explorer)):
-   
-    TASKKILL /IM explorer* /F
-    DEL "%localappdata%\IconCache.db" /A
-    explorer.exe
+Close Explorer and delete the thumbnail cache manually (Command Prompt):
+
+    TASKKILL /IM explorer.exe /F
+    DEL /A /Q "%LocalAppData%\Microsoft\Windows\Explorer\thumbcache_*.db"
+    START explorer.exe
 
 If neither of the above helped please open an issue on our github page.
 
@@ -85,7 +84,7 @@ Development installers are created from every commit by [GitHub Actions](https:/
 
 ## Developer Build Environment
 
-- MS Visual Studio 2022 (Community or Build Tools) with the *C++ desktop* workload
+- MS Visual Studio 2022 or later (Community or Build Tools) with the *C++ desktop* workload
   and the *C++ CMake tools* component
 - [Rust](https://rustup.rs/) (stable, MSVC toolchain) - used to build resvg
 - Inno Setup v6 (only needed to build the installer)
@@ -115,7 +114,9 @@ With either package manager, make sure the Visual Studio install includes the
     pwsh .\deployment\Build.ps1 -Verbose -Architecture x64
 
 The build script clones and compiles resvg at a pinned release, builds the
-DLL with CMake and packages the installer.
+DLL with CMake (C runtime linked statically, so the installer needs no VC
+redistributable) and packages the installer. Add `-Sign` to code-sign a
+release, see [deployment/SIGNING.md](deployment/SIGNING.md).
 
 To validate thumbnails without registering the extension, the build also produces
 `ThumbnailTestHarness.exe`, which drives the DLL exactly like Explorer does:

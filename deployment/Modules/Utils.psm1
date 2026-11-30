@@ -28,7 +28,7 @@ function Use-InnoSetup {
         [string] $InstallPath = 'C:\Program Files (x86)\Inno Setup 6'
     )
 
-    if(-not (Test-Path $InstallPath)) {
+    if(-not $InstallPath -or -not (Test-Path $InstallPath)) {
         throw "Inno Setup install path is invalid: $InstallPath"
     }
 
