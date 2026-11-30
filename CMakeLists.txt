@@ -41,6 +41,7 @@ endif()
 # The shell extension DLL
 add_library(SvgPreview SHARED
     SVGThumbnailExtension/ClassFactory.cpp
+    SVGThumbnailExtension/CopyAsPng.cpp
     SVGThumbnailExtension/Main.cpp
     SVGThumbnailExtension/PreviewHandler.cpp
     SVGThumbnailExtension/PropertyHandler.cpp
@@ -56,7 +57,7 @@ target_include_directories(SvgPreview PRIVATE ${RESVG_DIR}/include)
 # the second row is required by the static resvg (Rust) runtime.
 target_link_libraries(SvgPreview PRIVATE
     ${RESVG_LIB}
-    shlwapi advapi32 propsys
+    shlwapi advapi32 propsys windowscodecs ole32 user32 gdi32
     ntdll userenv ws2_32 dbghelp
 )
 

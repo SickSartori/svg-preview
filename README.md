@@ -34,6 +34,10 @@ A preview handler registered for the current user only, such as the SVG preview 
 
 Width and height in pixels show up in the details pane, in the tooltip and in the Details tab of the Properties dialog. In the Details view, right-click a column header and add **Dimensions**, **Width** or **Height** to sort a folder of icons by size.
 
+## Copy as PNG
+
+Right-click an `.svg` or `.svgz` file and choose **Copy as PNG** (on Windows 11, under **Show more options**), then a size: 256, 512, 1024 or 2048 px on the longest side. The image goes on the clipboard as PNG with transparency, for browsers, Office, Figma or Slack, and as a plain bitmap on white for older programs.
+
 ## Safety limits
 
 Every parse and every render has a 5 second limit, and no more than eight of them run at once in a process, so a huge or malicious SVG cannot stall Explorer. resvg loads no external files or URLs referenced by an SVG.

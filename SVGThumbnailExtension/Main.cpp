@@ -12,6 +12,8 @@
 #include "Logging.h"
 #include "Registry.h"
 
+#include <string>
+
 HINSTANCE g_hinstDll = NULL;
 LONG g_cRef = 0;
 
@@ -29,6 +31,9 @@ LONG g_cRef = 0;
 #define szFullDetails L"prop:System.PropGroup.Image;System.Image.Dimensions;System.Image.HorizontalSize;" \
     L"System.Image.VerticalSize;System.PropGroup.FileSystem;System.ItemNameDisplay;System.ItemTypeText;" \
     L"System.ItemFolderPathDisplay;System.Size;System.DateCreated;System.DateModified;System.FileAttributes"
+
+// Context menu verb of "Copy as PNG", under SystemFileAssociations\<ext>\shell.
+#define szCopyAsPngVerb L"SvgPreview.CopyAsPng"
 
 namespace {
 
@@ -131,6 +136,41 @@ STDAPI DllRegisterServer()
 
     auto result = CreateRegistryKeys(keys, ARRAYSIZE(keys));
 
+    // "Copy as PNG" submenu: rundll32 calls CopyAsPngW in this DLL. Subkey
+    // names sort in menu order. Shown under "Show more options" on Windows 11.
+    WCHAR rundll32[MAX_PATH];
+    GetSystemDirectoryW(rundll32, ARRAYSIZE(rundll32));
+    PathAppendW(rundll32, L"rundll32.exe");
+    const struct { LPCWSTR key; LPCWSTR label; LPCWSTR size; } sizes[] = {
+        {L"a256", L"256 px", L"256"}, {L"b512", L"512 px", L"512"},
+        {L"c1024", L"1024 px", L"1024"}, {L"d2048", L"2048 px", L"2048"},
+    };
+    for (LPCWSTR ext : {L".svg", L".svgz"})
+    {
+        const std::wstring verb = std::wstring(L"SystemFileAssociations\\") + ext + L"\\shell\\" szCopyAsPngVerb;
+        REGKEY_SUBKEY_AND_VALUE verbKeys[] = {
+            {HKEY_CLASSES_ROOT, verb.c_str(), L"MUIVerb", REG_SZ, (DWORD_PTR)L"Copy as PNG"},
+            {HKEY_CLASSES_ROOT, verb.c_str(), L"SubCommands", REG_SZ, (DWORD_PTR)L""},
+            {HKEY_CLASSES_ROOT, verb.c_str(), L"MultiSelectModel", REG_SZ, (DWORD_PTR)L"Single"},
+        };
+        HRESULT hr = CreateRegistryKeys(verbKeys, ARRAYSIZE(verbKeys));
+        for (const auto& size : sizes)
+        {
+            const std::wstring item = verb + L"\\shell\\" + size.key;
+            const std::wstring command = item + L"\\command";
+            const std::wstring line = std::wstring(L"\"") + rundll32 + L"\" \"" + szModule +
+                                      L"\",CopyAsPng " + size.size + L" \"%1\"";
+            REGKEY_SUBKEY_AND_VALUE itemKeys[] = {
+                {HKEY_CLASSES_ROOT, item.c_str(), L"MUIVerb", REG_SZ, (DWORD_PTR)size.label},
+                {HKEY_CLASSES_ROOT, command.c_str(), NULL, REG_SZ, (DWORD_PTR)line.c_str()},
+            };
+            if (SUCCEEDED(hr))
+                hr = CreateRegistryKeys(itemKeys, ARRAYSIZE(itemKeys));
+        }
+        if (FAILED(hr))
+            result = hr;
+    }
+
     debugLog << "Leaving: DLLRegisterServer";
 
     return result;
@@ -163,6 +203,8 @@ STDAPI DllUnregisterServer()
         DeleteIfOurs(HKEY_CLASSES_ROOT, key, L"InfoTip", szInfoTip);
         DeleteIfOurs(HKEY_CLASSES_ROOT, key, L"FullDetails", szFullDetails);
     }
+    SHDeleteKey(HKEY_CLASSES_ROOT, L"SystemFileAssociations\\.svg\\shell\\" szCopyAsPngVerb);
+    SHDeleteKey(HKEY_CLASSES_ROOT, L"SystemFileAssociations\\.svgz\\shell\\" szCopyAsPngVerb);
 
     debugLog << "Leaving: DLLUnregisterServer";
     return result;
