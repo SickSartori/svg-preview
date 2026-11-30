@@ -40,7 +40,7 @@ A preview handler registered for the current user only, such as the SVG preview 
 
 From _[Releases](https://github.com/SickSartori/svg-preview/releases)_ download and run the appropriate binary for your system. There are no further actions required after installation.
 
-> Make sure you download the right architecture (the 32 bit installer will run on a 64 bit system, but the extension will not function).
+> Make sure you download the right architecture: `svg_preview_x64.exe` for Intel/AMD 64-bit Windows, `svg_preview_arm64.exe` for Windows on ARM (Explorer there is native ARM64 and cannot load the x64 extension). The 32 bit installer will run on a 64 bit system, but the extension will not function.
 
 Installing SVG Preview automatically removes previous versions, including the original SVG See if present.
 
@@ -86,7 +86,7 @@ If neither of the above helped please open an issue on our github page.
 Please open an issue on our github page, and include a screen shot and the exact error message.
 
 ### Automatic builds
-Development installers are created from every commit by [GitHub Actions](https://github.com/SickSartori/svg-preview/actions): open a green build and download the `svg_preview_x64` artifact. Every build also renders all the test SVGs through the freshly built DLL and uploads the resulting thumbnails, so rendering regressions are visible at a glance.
+Development installers are created from every commit by [GitHub Actions](https://github.com/SickSartori/svg-preview/actions): open a green build and download the `svg_preview_x64` or `svg_preview_arm64` artifact. Every build also renders all the test SVGs through the freshly built DLL and uploads the resulting thumbnails, so rendering regressions are visible at a glance.
 
 ## Developer Build Environment
 
@@ -118,6 +118,10 @@ With either package manager, make sure the Visual Studio install includes the
     git clone https://github.com/SickSartori/svg-preview.git
     cd svg-preview
     pwsh .\deployment\Build.ps1 -Verbose -Architecture x64
+
+`-Architecture arm64` builds `svg_preview_arm64.exe` for Windows on ARM; it
+cross-compiles from an x64 PC as well, given the Visual Studio *MSVC ARM64 build
+tools* component (Rust's `aarch64-pc-windows-msvc` target is added by the script).
 
 The build script clones and compiles resvg at a pinned release, builds the
 DLL with CMake (C runtime linked statically, so the installer needs no VC

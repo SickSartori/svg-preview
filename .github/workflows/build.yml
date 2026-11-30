@@ -8,21 +8,37 @@ on:
 
 jobs:
   build:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            os: windows-latest
+          # Native ARM64 runner, so the harness below runs the ARM64 DLL for real.
+          - arch: arm64
+            os: windows-11-arm
+    runs-on: ${{ matrix.os }}
 
     steps:
       - uses: actions/checkout@v4
 
-      # windows-latest already ships VS2022, Rust (rustup) and Inno Setup 6.
+      # The images ship VS and Rust (rustup); Inno Setup 6 may be missing on ARM64.
+      - name: Install Inno Setup if missing
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+
       - name: Build DLL and installer
         shell: pwsh
-        run: .\deployment\Build.ps1 -Verbose -Architecture x64
+        run: .\deployment\Build.ps1 -Verbose -Architecture ${{ matrix.arch }}
 
       - name: Render every test sample through the DLL (thumbnail and preview pane)
         shell: pwsh
         run: |
-          $harness = "var\build\x64\Release\ThumbnailTestHarness.exe"
-          $dll = "var\build\x64\Release\SvgPreview.dll"
+          $harness = "var\build\${{ matrix.arch }}\Release\ThumbnailTestHarness.exe"
+          $dll = "var\build\${{ matrix.arch }}\Release\SvgPreview.dll"
           New-Item -ItemType Directory -Force var\thumbs | Out-Null
           $failed = 0
           Get-ChildItem test -Recurse -Include *.svg,*.svgz -File | ForEach-Object {
@@ -42,11 +58,11 @@ jobs:
       - name: Upload installer
         uses: actions/upload-artifact@v4
         with:
-          name: svg_preview_x64
-          path: var/installer/svg_preview_x64.exe
+          name: svg_preview_${{ matrix.arch }}
+          path: var/installer/svg_preview_${{ matrix.arch }}.exe
 
       - name: Upload rendered thumbnails
         uses: actions/upload-artifact@v4
         with:
-          name: rendered-thumbnails
+          name: rendered-thumbnails-${{ matrix.arch }}
           path: var/thumbs/*.png

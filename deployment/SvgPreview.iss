@@ -32,7 +32,7 @@ SignTool=sign
 SignedUninstaller=yes
 #endif
 ; This is to support both IS 5 and 6
-#if arch == 'x64'
+#if arch == 'x64' || arch == 'arm64'
 #ifdef commonpf64
 DefaultDirName="{commonpf64}\SvgPreview"
 #else
@@ -50,6 +50,10 @@ DefaultDirName="{pf32}\SvgPreview"
 ; x64os, not x64compatible: Explorer on ARM64 Windows is native and cannot load an x64 DLL.
 ArchitecturesAllowed=x64os
 ArchitecturesInstallIn64BitMode=x64os
+#elif arch == "arm64"
+; Native ARM64 build for the native ARM64 Explorer.
+ArchitecturesAllowed=arm64
+ArchitecturesInstallIn64BitMode=arm64
 #else
 ArchitecturesInstallIn64BitMode=
 #endif

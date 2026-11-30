@@ -22,6 +22,8 @@ configure_file(
 
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
     set(RESVG_ARCH x86)
+elseif(CMAKE_CXX_COMPILER_ARCHITECTURE_ID STREQUAL "ARM64")
+    set(RESVG_ARCH arm64)
 else()
     set(RESVG_ARCH x64)
 endif()

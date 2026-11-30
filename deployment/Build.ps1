@@ -8,7 +8,7 @@ Param(
     [string] $Configuration = 'release',
 
     [Parameter()]
-    [ValidateSet('x86', 'x64')]
+    [ValidateSet('x86', 'x64', 'arm64')]
     [string] $Architecture = 'x64',
 
     # Tag of the resvg release used as the rendering engine.
@@ -56,10 +56,12 @@ $installerPath = Join-Path $installerDir "svg_preview_$Architecture.exe"
 $cmakeArchMap = @{
     'x86' = 'Win32';
     'x64' = 'x64';
+    'arm64' = 'ARM64';
 }
 $rustTargetMap = @{
     'x86' = 'i686-pc-windows-msvc';
     'x64' = 'x86_64-pc-windows-msvc';
+    'arm64' = 'aarch64-pc-windows-msvc';
 }
 $cmakeConfigMap = @{
     'release' = 'Release';
