@@ -213,7 +213,8 @@ STDMETHODIMP CThumbnailProvider::GetThumbnail(UINT cx,
     const LONG width  = (std::max)(1l, std::lround(docSize.width * scale));
     const LONG height = (std::max)(1l, std::lround(docSize.height * scale));
 
-    // Top-down 32bpp DIB; the thumbnail cache expects premultiplied BGRA.
+    // Top-down 32bpp DIB in straight (not premultiplied) BGRA, as the Qt-based
+    // SVG See passed it (QtWin::HBitmapAlpha).
     BITMAPINFO bmi;
     ZeroMemory(&bmi, sizeof(bmi));
     bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
@@ -235,8 +236,9 @@ STDMETHODIMP CThumbnailProvider::GetThumbnail(UINT cx,
     const size_t byteCount = (size_t)width * (size_t)height * 4;
     std::memset(bits, 0, byteCount);
 
-    // resvg renders premultiplied RGBA8888; render straight into the DIB and
-    // swap R and B in place to obtain the premultiplied BGRA GDI expects.
+    // resvg renders premultiplied RGBA8888; render straight into the DIB, then
+    // swap R and B and undo the premultiplication. Left premultiplied, light
+    // shapes got a dark fringe in Explorer (issue #1).
     resvg_transform transform = resvg_transform_identity();
     transform.a = (float)scale;
     transform.d = (float)scale;
@@ -246,9 +248,16 @@ STDMETHODIMP CThumbnailProvider::GetThumbnail(UINT cx,
 
     unsigned char* px = static_cast<unsigned char*>(bits);
     for(size_t i = 0; i < byteCount; i += 4){
-        unsigned char r = px[i];
-        px[i] = px[i + 2];
-        px[i + 2] = r;
+        const unsigned a = px[i + 3];
+        const unsigned r = px[i], g = px[i + 1], b = px[i + 2];
+        if(a == 0 || a == 255){
+            px[i] = (unsigned char)b;
+            px[i + 2] = (unsigned char)r;
+            continue;
+        }
+        px[i]     = (unsigned char)(std::min)(255u, (b * 255 + a / 2) / a);
+        px[i + 1] = (unsigned char)(std::min)(255u, (g * 255 + a / 2) / a);
+        px[i + 2] = (unsigned char)(std::min)(255u, (r * 255 + a / 2) / a);
     }
 
     *phbmp = bitmap;

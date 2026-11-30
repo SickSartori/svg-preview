@@ -146,7 +146,7 @@ int wmain(int argc, wchar_t** argv)
         // The DIB was created top-down (negative biHeight), so rows are in
         // natural order and a positive stride is correct here.
         Gdiplus::Bitmap out(dib.dsBm.bmWidth, dib.dsBm.bmHeight,
-                            dib.dsBm.bmWidthBytes, PixelFormat32bppPARGB,
+                            dib.dsBm.bmWidthBytes, PixelFormat32bppARGB,
                             (BYTE*)dib.dsBm.bmBits);
         CLSID pngClsid;
         if (GetPngEncoderClsid(&pngClsid) < 0)
