@@ -22,6 +22,8 @@ DefaultGroupName="SvgPreview"
 OutputDir=..\var\installer
 OutputBaseFilename="svg_preview_{#arch}"
 SetupIconFile=assets\SvgPreview.ico
+; The logo at the top right of the wizard, one size per display scaling (rendered from docs/logo.svg).
+WizardSmallImageFile=assets\wizard-small-100.png,assets\wizard-small-125.png,assets\wizard-small-150.png,assets\wizard-small-175.png,assets\wizard-small-200.png,assets\wizard-small-250.png
 UninstallDisplayIcon={app}\SvgPreview.ico
 Compression=lzma2/max
 SolidCompression=yes
