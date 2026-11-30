@@ -8,7 +8,7 @@
   <a href="https://github.com/SickSartori/svg-preview/actions/workflows/build.yml"><img src="https://github.com/SickSartori/svg-preview/actions/workflows/build.yml/badge.svg" alt="build"></a>
 </p>
 
-SVG thumbnails in Windows Explorer, rendered with [resvg](https://github.com/linebender/resvg) for accurate, browser-grade results.
+SVG thumbnails and preview pane in Windows Explorer, rendered with [resvg](https://github.com/linebender/resvg) for accurate, browser-grade results.
 
 Based on [SVG Explorer Extension (SVG See)](https://github.com/tibold/svg-explorer-extension) by [Tibold Kandrai](https://github.com/tibold) - all credit for the original extension goes to him and its contributors. This fork replaces the QtSvg rendering engine, which is the part that could not be fixed upstream.
 
@@ -23,6 +23,12 @@ This fork renders through resvg instead, statically linked into a single ~3 MB D
 | clipPath + `<use>` + embedded image | ![QtSvg render](docs/comparison/clip-path-use-image-qtsvg.png) | ![resvg render](docs/comparison/clip-path-use-image-resvg.png) |
 
 The same clip path that QtSvg ignores (left, the image fills the whole square) is applied correctly by resvg (right). Masks, filters, `<use>` forward references, embedded raster images and gzipped `.svgz` all work too.
+
+## Preview pane
+
+SVG Preview also shows `.svg` and `.svgz` files in Explorer's preview pane (**View > Preview pane**, or Alt+P), with the same resvg renderer. The image is fitted to the pane and redrawn when the pane is resized, on a checkerboard so transparent areas stay visible.
+
+A preview handler registered for the current user only, such as the SVG preview of PowerToys' File Explorer add-ons, takes precedence over this one: turn it off there to use SVG Preview's.
 
 ## Installation
 
@@ -122,6 +128,9 @@ To validate thumbnails without registering the extension, the build also produce
 `ThumbnailTestHarness.exe`, which drives the DLL exactly like Explorer does:
 
     ThumbnailTestHarness.exe SvgPreview.dll input.svg output.png 256
+
+Add `preview` at the end to drive the preview pane handler instead (on a hidden
+window, resized once) and save the image it shows.
 
 ## History
 Tibold Kandrai started the project in 2012, first on Google Code, Codeplex. Life happened and Tibold didn't have time to work on it any more, though the extension continued to work more than it didn't so people kept using it. 

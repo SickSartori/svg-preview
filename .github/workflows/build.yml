@@ -18,7 +18,7 @@ jobs:
         shell: pwsh
         run: .\deployment\Build.ps1 -Verbose -Architecture x64
 
-      - name: Render every test sample through the DLL
+      - name: Render every test sample through the DLL (thumbnail and preview pane)
         shell: pwsh
         run: |
           $harness = "var\build\x64\Release\ThumbnailTestHarness.exe"
@@ -29,6 +29,11 @@ jobs:
             & $harness $dll $_.FullName "var\thumbs\$($_.BaseName)$($_.Extension.Replace('.','_')).png" 256
             if ($LASTEXITCODE -ne 0) {
               Write-Host "::error::thumbnail failed for $($_.FullName)"
+              $failed++
+            }
+            & $harness $dll $_.FullName "var\thumbs\$($_.BaseName)$($_.Extension.Replace('.','_'))_preview.png" 256 preview
+            if ($LASTEXITCODE -ne 0) {
+              Write-Host "::error::preview failed for $($_.FullName)"
               $failed++
             }
           }

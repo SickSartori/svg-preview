@@ -11,10 +11,12 @@
 #include "Common.h"
 #include "ClassFactory.h"
 #include "ThumbnailProvider.h"
+#include "PreviewHandler.h"
 
-CClassFactory::CClassFactory()
+CClassFactory::CClassFactory(CreateObjectFunc create)
 {
     m_cRef = 1;
+    m_create = create;
     DllAddRef();
 }
 
@@ -23,10 +25,11 @@ CClassFactory::~CClassFactory()
     DllRelease();
 }
 
-HRESULT CClassFactory::QueryInterfaceFactory(REFIID riid,
+HRESULT CClassFactory::QueryInterfaceFactory(CreateObjectFunc create,
+                                             REFIID riid,
                                              void** ppvObject)
 {
-    CClassFactory * factory = new CClassFactory();
+    CClassFactory * factory = new CClassFactory(create);
     if (factory == nullptr) {
         return E_OUTOFMEMORY;
     }
@@ -70,7 +73,7 @@ STDMETHODIMP CClassFactory::CreateInstance(IUnknown* punkOuter,
     if (NULL != punkOuter)
         return CLASS_E_NOAGGREGATION;
 
-    return CThumbnailProvider::QueryInterfaceFactory(riid, ppvObject);
+    return m_create(riid, ppvObject);
 }
 
 STDMETHODIMP CClassFactory::LockServer(BOOL fLock)
@@ -86,9 +89,11 @@ STDAPI DllGetClassObject(REFCLSID rclsid,
     if (NULL == ppv)
         return E_INVALIDARG;
 
-    if (!IsEqualCLSID(CLSID_SampleThumbnailProvider, rclsid))
-        return CLASS_E_CLASSNOTAVAILABLE;
+    if (IsEqualCLSID(CLSID_SampleThumbnailProvider, rclsid))
+        return CClassFactory::QueryInterfaceFactory(CThumbnailProvider::QueryInterfaceFactory, riid, ppv);
 
-    auto hr = CClassFactory::QueryInterfaceFactory(riid, ppv);
-    return hr;
+    if (IsEqualCLSID(CLSID_SvgPreviewHandler, rclsid))
+        return CClassFactory::QueryInterfaceFactory(CPreviewHandler::QueryInterfaceFactory, riid, ppv);
+
+    return CLASS_E_CLASSNOTAVAILABLE;
 }

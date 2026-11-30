@@ -12,7 +12,7 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 # Metadata embedded into the DLL's Win32 version resource
 # (shown in Explorer > Properties > Details).
 set(SVGPREVIEW_PRODUCT     "SVG Preview")
-set(SVGPREVIEW_DESCRIPTION "SVG thumbnail provider for Windows Explorer")
+set(SVGPREVIEW_DESCRIPTION "SVG thumbnail and preview handler for Windows Explorer")
 set(SVGPREVIEW_COMPANY     "Gabriel Sartori")
 set(SVGPREVIEW_COPYRIGHT   "Copyright (C) 2026 Gabriel Sartori. LGPL-3.0. Based on SVG Explorer Extension by Tibold Kandrai.")
 configure_file(
@@ -40,6 +40,7 @@ endif()
 add_library(SvgPreview SHARED
     SVGThumbnailExtension/ClassFactory.cpp
     SVGThumbnailExtension/Main.cpp
+    SVGThumbnailExtension/PreviewHandler.cpp
     SVGThumbnailExtension/Registry.cpp
     SVGThumbnailExtension/ThumbnailProvider.cpp
     SVGThumbnailExtension/ThumbnailProvider.def

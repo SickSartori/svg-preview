@@ -29,4 +29,10 @@ STDAPI_(HINSTANCE) DllInstance();
 DEFINE_GUID(CLSID_SampleThumbnailProvider,
             0x927c8f59, 0xc5ea, 0x488c, 0x99, 0x5e, 0xa6, 0x1a, 0xf4, 0x02, 0xdf, 0x7d);
 
+// SVG Preview preview pane handler.
+// {A7E9C557-3F9E-44C3-B4E0-10C59FF6DDD4}
+#define szCLSID_SvgPreviewHandler L"{A7E9C557-3F9E-44C3-B4E0-10C59FF6DDD4}"
+DEFINE_GUID(CLSID_SvgPreviewHandler,
+            0xa7e9c557, 0x3f9e, 0x44c3, 0xb4, 0xe0, 0x10, 0xc5, 0x9f, 0xf6, 0xdd, 0xd4);
+
 #endif // SVGTHUMBNAILEXTENSION_GLOBAL_H

@@ -14,6 +14,21 @@
 
 #include <resvg.h>
 
+// Rendering shared by the thumbnail provider and the preview handler.
+
+// Reads the whole stream (SVG or SVGZ) and parses it into *tree.
+HRESULT ParseSvgStream(IStream* pstm, resvg_render_tree** tree);
+
+// Scale and pixel size that fit the document into maxWidth x maxHeight,
+// keeping its aspect ratio. False if the document or the box is empty.
+bool FitSvg(const resvg_render_tree* tree, LONG maxWidth, LONG maxHeight,
+            double* scale, LONG* width, LONG* height);
+
+// Renders into a new top-down 32bpp DIB of width x height, as resvg leaves it:
+// premultiplied RGBA. *bits points at the pixels. NULL on failure.
+HBITMAP RenderSvgDib(const resvg_render_tree* tree, resvg_transform transform,
+                     LONG width, LONG height, unsigned char** bits);
+
 class CThumbnailProvider : public IThumbnailProvider, IObjectWithSite, IInitializeWithStream
 {
 private:
