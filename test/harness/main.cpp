@@ -18,7 +18,10 @@
 // hidden window, DoPreview, SetRect to (1.5 * size) x size, Unload -- and saves
 // the bitmap the handler shows.
 //
-// Usage: ThumbnailTestHarness <SvgPreview.dll> <input.svg> <output.png> [size] [preview]
+// With "props" it drives the property handler instead and prints the
+// dimensions it reports; nothing is written to <output.png>.
+//
+// Usage: ThumbnailTestHarness <SvgPreview.dll> <input.svg> <output.png> [size] [preview|props]
 
 #include <windows.h>
 #include <shlwapi.h>
@@ -26,6 +29,8 @@
 #include <shobjidl.h>
 #include <objbase.h>
 #include <gdiplus.h>
+#include <propkey.h>
+#include <propvarutil.h>
 
 #include <cstdio>
 #include <cwchar>
@@ -36,6 +41,9 @@ static const CLSID CLSID_SvgPreviewThumbnailProvider =
 // Must match szCLSID_SvgPreviewHandler in Common.h
 static const CLSID CLSID_SvgPreviewHandler =
     {0xa7e9c557, 0x3f9e, 0x44c3, {0xb4, 0xe0, 0x10, 0xc5, 0x9f, 0xf6, 0xdd, 0xd4}};
+// Must match szCLSID_SvgPropertyHandler in Common.h
+static const CLSID CLSID_SvgPropertyHandler =
+    {0xd6ef3051, 0x21e8, 0x4d5b, {0xbe, 0x45, 0x66, 0xd9, 0x7e, 0x6e, 0x6c, 0x03}};
 
 typedef HRESULT (STDAPICALLTYPE *DllGetClassObjectFunc)(REFCLSID, REFIID, void**);
 
@@ -150,6 +158,36 @@ static int RunPreview(IInitializeWithStream* init, UINT size, const wchar_t* png
     return result;
 }
 
+static int RunProps(IInitializeWithStream* init)
+{
+    IPropertyStore* store = NULL;
+    HRESULT hr = init->QueryInterface(IID_PPV_ARGS(&store));
+    if (FAILED(hr))
+        return Fail(L"QueryInterface(IPropertyStore)", hr);
+
+    PROPVARIANT width, height, dimensions;
+    hr = store->GetValue(PKEY_Image_HorizontalSize, &width);
+    if (SUCCEEDED(hr))
+        hr = store->GetValue(PKEY_Image_VerticalSize, &height);
+    if (SUCCEEDED(hr))
+        hr = store->GetValue(PKEY_Image_Dimensions, &dimensions);
+    if (FAILED(hr) || width.vt != VT_UI4 || height.vt != VT_UI4 || dimensions.vt != VT_LPWSTR)
+        return Fail(L"IPropertyStore::GetValue", FAILED(hr) ? hr : E_FAIL);
+
+    // The three must agree, and the store must refuse writes.
+    wchar_t expected[64];
+    swprintf_s(expected, L"%lu x %lu", width.ulVal, height.ulVal);
+    if (wcscmp(expected, dimensions.pwszVal) != 0)
+        return Fail(L"Dimensions disagree with HorizontalSize/VerticalSize", E_FAIL);
+    if (store->SetValue(PKEY_Image_HorizontalSize, width) != STG_E_ACCESSDENIED)
+        return Fail(L"IPropertyStore::SetValue accepted a write", E_FAIL);
+
+    wprintf(L"Dimensions: %s\n", dimensions.pwszVal);
+    PropVariantClear(&dimensions);
+    store->Release();
+    return 0;
+}
+
 int wmain(int argc, wchar_t** argv)
 {
     if (argc < 4)
@@ -163,6 +201,7 @@ int wmain(int argc, wchar_t** argv)
     const wchar_t* pngPath = argv[3];
     UINT size = (argc > 4) ? (UINT)_wtoi(argv[4]) : 256;
     const bool preview = (argc > 5) && wcscmp(argv[5], L"preview") == 0;
+    const bool props = (argc > 5) && wcscmp(argv[5], L"props") == 0;
 
     HRESULT hr = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
     if (FAILED(hr))
@@ -188,7 +227,8 @@ int wmain(int argc, wchar_t** argv)
     }
 
     IClassFactory* factory = NULL;
-    hr = getClassObject(preview ? CLSID_SvgPreviewHandler : CLSID_SvgPreviewThumbnailProvider,
+    hr = getClassObject(preview ? CLSID_SvgPreviewHandler :
+                        props ? CLSID_SvgPropertyHandler : CLSID_SvgPreviewThumbnailProvider,
                         IID_PPV_ARGS(&factory));
     if (FAILED(hr))
         return Fail(L"DllGetClassObject", hr);
@@ -209,6 +249,13 @@ int wmain(int argc, wchar_t** argv)
     stream->Release();
     if (FAILED(hr))
         return Fail(L"IInitializeWithStream::Initialize", hr);
+
+    if (props)
+    {
+        int result = RunProps(init);
+        init->Release();
+        return result;
+    }
 
     if (preview)
     {

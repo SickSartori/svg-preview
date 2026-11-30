@@ -20,6 +20,35 @@ LONG g_cRef = 0;
 // prevhost.exe, the surrogate that hosts preview handlers of Explorer's own bitness.
 #define szAppID_PreviewHost L"{6d2b5079-2f0b-48dd-ab7f-97cec514d30b}"
 #define szPreviewHandlersKey L"Software\\Microsoft\\Windows\\CurrentVersion\\PreviewHandlers"
+#define szPropertyHandlersKey L"Software\\Microsoft\\Windows\\CurrentVersion\\PropertySystem\\PropertyHandlers\\"
+
+// Which properties Explorer shows for SVG files: details pane, tooltip and
+// the Details tab of the Properties dialog.
+#define szPreviewDetails L"prop:System.Image.Dimensions;System.Size;System.DateModified;System.DateCreated"
+#define szInfoTip L"prop:System.ItemTypeText;System.Image.Dimensions;System.Size;System.DateModified"
+#define szFullDetails L"prop:System.PropGroup.Image;System.Image.Dimensions;System.Image.HorizontalSize;" \
+    L"System.Image.VerticalSize;System.PropGroup.FileSystem;System.ItemNameDisplay;System.ItemTypeText;" \
+    L"System.ItemFolderPathDisplay;System.Size;System.DateCreated;System.DateModified;System.FileAttributes"
+
+namespace {
+
+// Deletes a key, or a value when valueName is set, only while it still holds
+// ours: another program may have taken it over since we registered.
+void DeleteIfOurs(HKEY root, LPCWSTR key, LPCWSTR valueName, LPCWSTR ours)
+{
+    WCHAR value[1024] = {0};
+    DWORD cb = sizeof(value);
+    if (SHGetValue(root, key, valueName, NULL, value, &cb) == ERROR_SUCCESS &&
+        lstrcmpiW(value, ours) == 0)
+    {
+        if (valueName)
+            SHDeleteValue(root, key, valueName);
+        else
+            SHDeleteKey(root, key);
+    }
+}
+
+} // namespace
 
 BOOL APIENTRY DllMain(HINSTANCE hinstDll,
                       DWORD dwReason,
@@ -84,7 +113,19 @@ STDAPI DllRegisterServer()
         {HKEY_CLASSES_ROOT, L"CLSID\\" szCLSID_SvgPreviewHandler L"\\InprocServer32", L"ThreadingModel", REG_SZ, (DWORD_PTR)L"Apartment"},
         {HKEY_CLASSES_ROOT, L".SVG\\shellex\\" szPreviewHandlerShellEx, NULL, REG_SZ, (DWORD_PTR)szCLSID_SvgPreviewHandler},
         {HKEY_CLASSES_ROOT, L".SVGZ\\shellex\\" szPreviewHandlerShellEx, NULL, REG_SZ, (DWORD_PTR)szCLSID_SvgPreviewHandler},
-        {HKEY_LOCAL_MACHINE, szPreviewHandlersKey, szCLSID_SvgPreviewHandler, REG_SZ, (DWORD_PTR)L"SVG Preview"}
+        {HKEY_LOCAL_MACHINE, szPreviewHandlersKey, szCLSID_SvgPreviewHandler, REG_SZ, (DWORD_PTR)L"SVG Preview"},
+        // Property handler (width and height), and where Explorer shows them.
+        {HKEY_CLASSES_ROOT, L"CLSID\\" szCLSID_SvgPropertyHandler, NULL, REG_SZ, (DWORD_PTR)L"SVG Preview Property Handler"},
+        {HKEY_CLASSES_ROOT, L"CLSID\\" szCLSID_SvgPropertyHandler L"\\InprocServer32", NULL, REG_SZ, (DWORD_PTR)szModule},
+        {HKEY_CLASSES_ROOT, L"CLSID\\" szCLSID_SvgPropertyHandler L"\\InprocServer32", L"ThreadingModel", REG_SZ, (DWORD_PTR)L"Apartment"},
+        {HKEY_LOCAL_MACHINE, szPropertyHandlersKey L".svg", NULL, REG_SZ, (DWORD_PTR)szCLSID_SvgPropertyHandler},
+        {HKEY_LOCAL_MACHINE, szPropertyHandlersKey L".svgz", NULL, REG_SZ, (DWORD_PTR)szCLSID_SvgPropertyHandler},
+        {HKEY_CLASSES_ROOT, L"SystemFileAssociations\\.svg", L"PreviewDetails", REG_SZ, (DWORD_PTR)szPreviewDetails},
+        {HKEY_CLASSES_ROOT, L"SystemFileAssociations\\.svg", L"InfoTip", REG_SZ, (DWORD_PTR)szInfoTip},
+        {HKEY_CLASSES_ROOT, L"SystemFileAssociations\\.svg", L"FullDetails", REG_SZ, (DWORD_PTR)szFullDetails},
+        {HKEY_CLASSES_ROOT, L"SystemFileAssociations\\.svgz", L"PreviewDetails", REG_SZ, (DWORD_PTR)szPreviewDetails},
+        {HKEY_CLASSES_ROOT, L"SystemFileAssociations\\.svgz", L"InfoTip", REG_SZ, (DWORD_PTR)szInfoTip},
+        {HKEY_CLASSES_ROOT, L"SystemFileAssociations\\.svgz", L"FullDetails", REG_SZ, (DWORD_PTR)szFullDetails}
     };
 
 
@@ -101,22 +142,27 @@ STDAPI DllUnregisterServer()
 
     REGKEY_SUBKEY keys[] = {
         {HKEY_CLASSES_ROOT, L"CLSID\\" szCLSID_SampleThumbnailProvider},
-        {HKEY_CLASSES_ROOT, L"CLSID\\" szCLSID_SvgPreviewHandler}
+        {HKEY_CLASSES_ROOT, L"CLSID\\" szCLSID_SvgPreviewHandler},
+        {HKEY_CLASSES_ROOT, L"CLSID\\" szCLSID_SvgPropertyHandler}
     };
     auto result = DeleteRegistryKeys(keys, ARRAYSIZE(keys));
 
-    // Remove the preview handler association unless another handler has taken it over since.
+    // Remove the associations unless another handler has taken them over since.
     for (LPCWSTR key : {L".SVG\\shellex\\" szPreviewHandlerShellEx, L".SVGZ\\shellex\\" szPreviewHandlerShellEx})
     {
-        WCHAR value[64] = {0};
-        DWORD cb = sizeof(value);
-        if (SHGetValue(HKEY_CLASSES_ROOT, key, NULL, NULL, value, &cb) == ERROR_SUCCESS &&
-            lstrcmpiW(value, szCLSID_SvgPreviewHandler) == 0)
-        {
-            SHDeleteKey(HKEY_CLASSES_ROOT, key);
-        }
+        DeleteIfOurs(HKEY_CLASSES_ROOT, key, NULL, szCLSID_SvgPreviewHandler);
     }
     SHDeleteValue(HKEY_LOCAL_MACHINE, szPreviewHandlersKey, szCLSID_SvgPreviewHandler);
+    for (LPCWSTR key : {szPropertyHandlersKey L".svg", szPropertyHandlersKey L".svgz"})
+    {
+        DeleteIfOurs(HKEY_LOCAL_MACHINE, key, NULL, szCLSID_SvgPropertyHandler);
+    }
+    for (LPCWSTR key : {L"SystemFileAssociations\\.svg", L"SystemFileAssociations\\.svgz"})
+    {
+        DeleteIfOurs(HKEY_CLASSES_ROOT, key, L"PreviewDetails", szPreviewDetails);
+        DeleteIfOurs(HKEY_CLASSES_ROOT, key, L"InfoTip", szInfoTip);
+        DeleteIfOurs(HKEY_CLASSES_ROOT, key, L"FullDetails", szFullDetails);
+    }
 
     debugLog << "Leaving: DLLUnregisterServer";
     return result;

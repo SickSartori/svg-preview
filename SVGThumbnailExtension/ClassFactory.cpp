@@ -12,6 +12,7 @@
 #include "ClassFactory.h"
 #include "ThumbnailProvider.h"
 #include "PreviewHandler.h"
+#include "PropertyHandler.h"
 
 CClassFactory::CClassFactory(CreateObjectFunc create)
 {
@@ -94,6 +95,9 @@ STDAPI DllGetClassObject(REFCLSID rclsid,
 
     if (IsEqualCLSID(CLSID_SvgPreviewHandler, rclsid))
         return CClassFactory::QueryInterfaceFactory(CPreviewHandler::QueryInterfaceFactory, riid, ppv);
+
+    if (IsEqualCLSID(CLSID_SvgPropertyHandler, rclsid))
+        return CClassFactory::QueryInterfaceFactory(CPropertyHandler::QueryInterfaceFactory, riid, ppv);
 
     return CLASS_E_CLASSNOTAVAILABLE;
 }

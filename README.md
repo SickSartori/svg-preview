@@ -30,6 +30,14 @@ SVG Preview also shows `.svg` and `.svgz` files in Explorer's preview pane (**Vi
 
 A preview handler registered for the current user only, such as the SVG preview of PowerToys' File Explorer add-ons, takes precedence over this one: turn it off there to use SVG Preview's.
 
+## Dimensions
+
+Width and height in pixels show up in the details pane, in the tooltip and in the Details tab of the Properties dialog. In the Details view, right-click a column header and add **Dimensions**, **Width** or **Height** to sort a folder of icons by size.
+
+## Safety limits
+
+Every parse and every render has a 5 second limit, and no more than eight of them run at once in a process, so a huge or malicious SVG cannot stall Explorer. resvg loads no external files or URLs referenced by an SVG.
+
 ## Installation
 
 ### winget (recommended)

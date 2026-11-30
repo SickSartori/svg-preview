@@ -34,7 +34,7 @@ jobs:
         shell: pwsh
         run: .\deployment\Build.ps1 -Verbose -Architecture ${{ matrix.arch }}
 
-      - name: Render every test sample through the DLL (thumbnail and preview pane)
+      - name: Render every test sample through the DLL (thumbnail, preview pane, properties)
         shell: pwsh
         run: |
           $harness = "var\build\${{ matrix.arch }}\Release\ThumbnailTestHarness.exe"
@@ -50,6 +50,11 @@ jobs:
             & $harness $dll $_.FullName "var\thumbs\$($_.BaseName)$($_.Extension.Replace('.','_'))_preview.png" 256 preview
             if ($LASTEXITCODE -ne 0) {
               Write-Host "::error::preview failed for $($_.FullName)"
+              $failed++
+            }
+            & $harness $dll $_.FullName "var\thumbs\unused.png" 256 props
+            if ($LASTEXITCODE -ne 0) {
+              Write-Host "::error::properties failed for $($_.FullName)"
               $failed++
             }
           }

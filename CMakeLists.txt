@@ -43,6 +43,7 @@ add_library(SvgPreview SHARED
     SVGThumbnailExtension/ClassFactory.cpp
     SVGThumbnailExtension/Main.cpp
     SVGThumbnailExtension/PreviewHandler.cpp
+    SVGThumbnailExtension/PropertyHandler.cpp
     SVGThumbnailExtension/Registry.cpp
     SVGThumbnailExtension/ThumbnailProvider.cpp
     SVGThumbnailExtension/ThumbnailProvider.def
@@ -55,7 +56,7 @@ target_include_directories(SvgPreview PRIVATE ${RESVG_DIR}/include)
 # the second row is required by the static resvg (Rust) runtime.
 target_link_libraries(SvgPreview PRIVATE
     ${RESVG_LIB}
-    shlwapi advapi32
+    shlwapi advapi32 propsys
     ntdll userenv ws2_32 dbghelp
 )
 
@@ -74,5 +75,5 @@ add_executable(ThumbnailTestHarness
 target_compile_definitions(ThumbnailTestHarness PRIVATE UNICODE _UNICODE)
 
 target_link_libraries(ThumbnailTestHarness PRIVATE
-    shlwapi ole32 gdiplus uuid
+    shlwapi ole32 gdiplus uuid propsys
 )
