@@ -39,12 +39,19 @@ struct TimedWork
     }
 };
 
+// Workers running in this process, abandoned ones included. Past the cap new
+// work is refused, so a folder of pathological SVGs cannot pile up threads
+// that each keep a core and their memory busy.
+LONG g_runningWorkers = 0;
+const LONG kMaxRunningWorkers = 8;
+
 DWORD WINAPI TimedWorkThread(void* param)
 {
     TimedWork* job = static_cast<TimedWork*>(param);
     job->work();
     SetEvent(job->done);
     job->Release();
+    InterlockedDecrement(&g_runningWorkers);
     // The thread holds its own reference on the DLL, so the host can unload
     // it while an abandoned render is still running.
     FreeLibraryAndExitThread(DllInstance(), 0);
@@ -55,6 +62,13 @@ DWORD WINAPI TimedWorkThread(void* param)
 // owns (shared pointers). A big stack: deeply nested SVGs recurse deeply.
 bool RunWithTimeout(std::function<void()> work, DWORD timeoutMs)
 {
+    if (InterlockedIncrement(&g_runningWorkers) > kMaxRunningWorkers)
+    {
+        InterlockedDecrement(&g_runningWorkers);
+        debugLog << "Too many SVG workers still running, refusing new work";
+        return false;
+    }
+
     TimedWork* job = new TimedWork;
     job->work = std::move(work);
     job->done = CreateEventW(NULL, TRUE, FALSE, NULL);
@@ -66,6 +80,7 @@ bool RunWithTimeout(std::function<void()> work, DWORD timeoutMs)
     {
         job->refs = 1;
         job->Release();
+        InterlockedDecrement(&g_runningWorkers);
         return false;
     }
 
@@ -76,6 +91,7 @@ bool RunWithTimeout(std::function<void()> work, DWORD timeoutMs)
         FreeLibrary(self);
         job->refs = 1;
         job->Release();
+        InterlockedDecrement(&g_runningWorkers);
         return false;
     }
     CloseHandle(thread);
