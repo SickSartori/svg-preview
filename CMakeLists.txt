@@ -58,7 +58,7 @@ target_include_directories(SvgPreview PRIVATE ${RESVG_DIR}/include)
 target_link_libraries(SvgPreview PRIVATE
     ${RESVG_LIB}
     shlwapi advapi32 propsys windowscodecs ole32 user32 gdi32
-    ntdll userenv ws2_32 dbghelp
+    ntdll userenv ws2_32 dbghelp synchronization
 )
 
 target_compile_definitions(SvgPreview PRIVATE
