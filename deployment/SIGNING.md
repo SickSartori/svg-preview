@@ -1,63 +1,46 @@
 # Code signing
 
-> **Status: not yet signed.** Releases are currently unsigned. The
-> SignPath Foundation OSS program declined the application because the
-> project does not yet have enough public reputation (stars, forks,
-> external references). We will reapply once it has grown. The
-> `release.yml` workflow below is ready and stays inert until a signing
-> backend is wired up.
->
-> Note: unsigned releases still install fine. The Microsoft Defender
-> `Wacatac.*!ml` false positive that unsigned installers used to trigger
-> has already been cleared by Microsoft via a false-positive report, so
-> the only remaining effect of being unsigned is the SmartScreen
-> "unknown publisher" prompt on first run.
->
-> Alternative signing backends if/when needed:
-> - **SignPath Foundation** (free, OSS) - reapply once the project has
->   established reputation. This is the preferred path.
-> - **Azure Trusted Signing** (~$10/month) - works immediately but
->   requires identity validation; swap the SignPath steps in
->   `release.yml` for the `azure/trusted-signing-action`.
+Releases are Authenticode-signed with a Certum *Open Source Developer* code
+signing certificate issued to Gabriel Sartori (issuer: Certum Code Signing
+2021 CA). The private key lives in Certum's cloud and is reached through
+SimplySign Desktop, so signing happens on the maintainer's PC, not in CI.
 
-The workflow is built around [SignPath](https://signpath.org), which is free
-for open-source projects. Signing removes the SmartScreen "unknown publisher"
-warning.
+Three files are signed, all SHA-256 with Certum's RFC 3161 time stamp
+(`http://time.certum.pl`), so the signatures stay valid after the certificate
+expires:
 
-Signing runs in [`.github/workflows/release.yml`](../.github/workflows/release.yml)
-when a GitHub release is published. The DLL is signed first, packaged into the
-installer, and the installer is then signed too.
+- `SvgPreview.dll`, before it is packaged;
+- the uninstaller that Inno Setup embeds in the installer;
+- the installer itself.
 
-## One-time setup
+Releases up to 2.0.1 are unsigned. An earlier attempt through the SignPath
+Foundation OSS program was declined for lack of public reputation.
 
-1. **Sign up for the SignPath OSS plan** at <https://signpath.org/> with the
-   GitHub account that owns this repository, and request the free
-   *Open Source* plan for `SickSartori/svg-preview`. Approval is manual and
-   can take a few days.
+## Requirements
 
-2. In the SignPath organization, create:
-   - a **Project** with slug `svg-preview`;
-   - two **artifact configurations**: `dll` (a single Authenticode PE file)
-     and `installer` (a single Authenticode PE file);
-   - a **signing policy** with slug `release-signing` using the
-     SignPath-provided OSS certificate.
-
-3. In **GitHub → repository → Settings**:
-   - *Secrets and variables → Actions → Secrets*: add `SIGNPATH_API_TOKEN`
-     (a SignPath CI user API token).
-   - *Secrets and variables → Actions → Variables*: add `SIGNPATH_ORG_ID`
-     (your SignPath organization id) and set `SIGNING_ENABLED` to `true`.
-
-Until `SIGNING_ENABLED` is `true`, the release workflow is skipped and
-releases stay unsigned (the `build.yml` workflow still produces an unsigned
-installer artifact for testing).
+- SimplySign Desktop, logged in (the session exposes the certificate in the
+  current user's certificate store; `Build.ps1` requires exactly one code
+  signing certificate there).
+- `signtool.exe` from the Windows SDK (the newest installed one is used).
+- The usual build environment from the README.
 
 ## Cutting a signed release
 
-1. Bump the version in `CMakeLists.txt` (`project(... VERSION ...)`) and
-   `deployment/SvgPreview.iss`.
-2. Tag and create a GitHub release for that version.
-3. The `release` workflow builds, signs and attaches `svg_preview_x64.exe`
-   to the release.
-4. Update the winget manifest to point at the new signed installer and its
-   SHA256.
+1. Bump the version in `CMakeLists.txt` (`project(... VERSION ...)`) and in
+   `deployment/SvgPreview.iss` (`AppVersion`, `AppVerName`).
+2. Open the SimplySign Desktop session, then build and sign:
+
+       pwsh .\deployment\Build.ps1 -Verbose -Architecture x64 -Sign
+
+   The script signs and verifies the DLL, builds the installer with a signed
+   uninstaller, signs it and verifies it again. It stops at the first
+   signature that does not verify.
+3. Check the result:
+
+       Get-AuthenticodeSignature var\installer\svg_preview_x64.exe
+
+4. Create the GitHub release for the tag and attach
+   `var\installer\svg_preview_x64.exe`.
+5. Update the winget manifest (`SickSartori.SvgPreview`) with the new
+   installer URL and its SHA256. A signed file has a different hash, so never
+   replace the installer of an already published version.

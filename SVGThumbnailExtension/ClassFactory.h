@@ -10,18 +10,22 @@
  */
 #pragma once
 
+// Creates an object of the factory's class and queries it for an interface.
+typedef HRESULT (*CreateObjectFunc)(REFIID, void**);
+
 class CClassFactory : public IClassFactory
 {
 private:
     LONG m_cRef;
+    CreateObjectFunc m_create;
 
     ~CClassFactory();
 
 public:
-    CClassFactory();
+    CClassFactory(CreateObjectFunc);
 
     // Helper
-    static HRESULT QueryInterfaceFactory(REFIID, void**);
+    static HRESULT QueryInterfaceFactory(CreateObjectFunc, REFIID, void**);
 
     //  IUnknown methods
     STDMETHOD(QueryInterface)(REFIID, void**);

@@ -8,7 +8,7 @@
   <a href="https://github.com/SickSartori/svg-preview/actions/workflows/build.yml"><img src="https://github.com/SickSartori/svg-preview/actions/workflows/build.yml/badge.svg" alt="build"></a>
 </p>
 
-SVG thumbnails in Windows Explorer, rendered with [resvg](https://github.com/linebender/resvg) for accurate, browser-grade results.
+SVG thumbnails and preview pane in Windows Explorer, rendered with [resvg](https://github.com/linebender/resvg) for accurate, browser-grade results.
 
 Based on [SVG Explorer Extension (SVG See)](https://github.com/tibold/svg-explorer-extension) by [Tibold Kandrai](https://github.com/tibold) - all credit for the original extension goes to him and its contributors. This fork replaces the QtSvg rendering engine, which is the part that could not be fixed upstream.
 
@@ -24,6 +24,30 @@ This fork renders through resvg instead, statically linked into a single ~3 MB D
 
 The same clip path that QtSvg ignores (left, the image fills the whole square) is applied correctly by resvg (right). Masks, filters, `<use>` forward references, embedded raster images and gzipped `.svgz` all work too.
 
+## Preview pane
+
+SVG Preview also shows `.svg` and `.svgz` files in Explorer's preview pane (**View > Preview pane**, or Alt+P), with the same resvg renderer. The image is fitted to the pane and redrawn when the pane is resized, on a checkerboard so transparent areas stay visible.
+
+A preview handler registered for the current user only, such as the SVG preview of PowerToys' File Explorer add-ons, takes precedence over this one: turn it off there to use SVG Preview's.
+
+## Dimensions
+
+Width and height in pixels show up in the details pane, in the tooltip and in the Details tab of the Properties dialog. In the Details view, right-click a column header and add **Dimensions**, **Width** or **Height** to sort a folder of icons by size.
+
+## Thumbnail background
+
+Thumbnails are transparent by default, so a white icon is invisible on Explorer's white background. The installer lets you pick a checkerboard, light gray or dark gray background instead. To change it later without reinstalling, set it for your account (0 transparent, 1 checkerboard, 2 light gray, 3 dark gray) and then clear the thumbnail cache (see Troubleshooting):
+
+    reg add HKCU\Software\SvgPreview /v ThumbnailBackground /t REG_DWORD /d 1 /f
+
+## Copy as PNG
+
+Right-click an `.svg` or `.svgz` file and choose **Copy as PNG** (on Windows 11, under **Show more options**), then a size: 256, 512, 1024 or 2048 px on the longest side. The image goes on the clipboard as PNG with transparency, for browsers, Office, Figma or Slack, and as a plain bitmap on white for older programs.
+
+## Safety limits
+
+Every parse and every render has a 5 second limit, and no more than eight of them run at once in a process, so a huge or malicious SVG cannot stall Explorer. resvg loads no external files or URLs referenced by an SVG.
+
 ## Installation
 
 ### winget (recommended)
@@ -34,13 +58,13 @@ The same clip path that QtSvg ignores (left, the image fills the whole square) i
 
 From _[Releases](https://github.com/SickSartori/svg-preview/releases)_ download and run the appropriate binary for your system. There are no further actions required after installation.
 
-> Make sure you download the right architecture (the 32 bit installer will run on a 64 bit system, but the extension will not function).
+> Make sure you download the right architecture: `svg_preview_x64.exe` for Intel/AMD 64-bit Windows, `svg_preview_arm64.exe` for Windows on ARM (Explorer there is native ARM64 and cannot load the x64 extension). The 32 bit installer will run on a 64 bit system, but the extension will not function.
 
 Installing SVG Preview automatically removes previous versions, including the original SVG See if present.
 
 ### Code signing
 
-Release installers are Authenticode-signed. Free code signing is provided by [SignPath.io](https://signpath.io), with a certificate issued by the [SignPath Foundation](https://signpath.org). See [deployment/SIGNING.md](deployment/SIGNING.md) for details.
+From version 2.1.0 the installer, its uninstaller and the DLL are Authenticode-signed with a Certum Open Source Developer certificate issued to Gabriel Sartori. Earlier releases are unsigned, so Windows SmartScreen may show an "unknown publisher" prompt for them. See [deployment/SIGNING.md](deployment/SIGNING.md) for details.
 
 ## Troubleshooting
 
@@ -66,12 +90,11 @@ This may happen if the system already contains cached thumbnails for the SVGs yo
 
 ### Method 3:
 
-Kill `explorer.exe` and delete the icon cache manually
-([ref](https://superuser.com/questions/342052/how-to-get-svg-thumbnails-in-windows-explorer)):
-   
-    TASKKILL /IM explorer* /F
-    DEL "%localappdata%\IconCache.db" /A
-    explorer.exe
+Close Explorer and delete the thumbnail cache manually (Command Prompt):
+
+    TASKKILL /IM explorer.exe /F
+    DEL /A /Q "%LocalAppData%\Microsoft\Windows\Explorer\thumbcache_*.db"
+    START explorer.exe
 
 If neither of the above helped please open an issue on our github page.
 
@@ -81,11 +104,11 @@ If neither of the above helped please open an issue on our github page.
 Please open an issue on our github page, and include a screen shot and the exact error message.
 
 ### Automatic builds
-Development installers are created from every commit by [GitHub Actions](https://github.com/SickSartori/svg-preview/actions): open a green build and download the `svg_preview_x64` artifact. Every build also renders all the test SVGs through the freshly built DLL and uploads the resulting thumbnails, so rendering regressions are visible at a glance.
+Development installers are created from every commit by [GitHub Actions](https://github.com/SickSartori/svg-preview/actions): open a green build and download the `svg_preview_x64` or `svg_preview_arm64` artifact. Every build also renders all the test SVGs through the freshly built DLL and uploads the resulting thumbnails, so rendering regressions are visible at a glance.
 
 ## Developer Build Environment
 
-- MS Visual Studio 2022 (Community or Build Tools) with the *C++ desktop* workload
+- MS Visual Studio 2022 or later (Community or Build Tools) with the *C++ desktop* workload
   and the *C++ CMake tools* component
 - [Rust](https://rustup.rs/) (stable, MSVC toolchain) - used to build resvg
 - Inno Setup v6 (only needed to build the installer)
@@ -114,13 +137,22 @@ With either package manager, make sure the Visual Studio install includes the
     cd svg-preview
     pwsh .\deployment\Build.ps1 -Verbose -Architecture x64
 
+`-Architecture arm64` builds `svg_preview_arm64.exe` for Windows on ARM; it
+cross-compiles from an x64 PC as well, given the Visual Studio *MSVC ARM64 build
+tools* component (Rust's `aarch64-pc-windows-msvc` target is added by the script).
+
 The build script clones and compiles resvg at a pinned release, builds the
-DLL with CMake and packages the installer.
+DLL with CMake (C runtime linked statically, so the installer needs no VC
+redistributable) and packages the installer. Add `-Sign` to code-sign a
+release, see [deployment/SIGNING.md](deployment/SIGNING.md).
 
 To validate thumbnails without registering the extension, the build also produces
 `ThumbnailTestHarness.exe`, which drives the DLL exactly like Explorer does:
 
     ThumbnailTestHarness.exe SvgPreview.dll input.svg output.png 256
+
+Add `preview` at the end to drive the preview pane handler instead (on a hidden
+window, resized once) and save the image it shows.
 
 ## History
 Tibold Kandrai started the project in 2012, first on Google Code, Codeplex. Life happened and Tibold didn't have time to work on it any more, though the extension continued to work more than it didn't so people kept using it. 

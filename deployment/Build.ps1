@@ -8,7 +8,7 @@ Param(
     [string] $Configuration = 'release',
 
     [Parameter()]
-    [ValidateSet('x86', 'x64')]
+    [ValidateSet('x86', 'x64', 'arm64')]
     [string] $Architecture = 'x64',
 
     # Tag of the resvg release used as the rendering engine.
@@ -27,8 +27,16 @@ Param(
     [ValidateSet('All', 'Dll', 'Installer')]
     [string] $Stage = 'All',
 
+    # Defaults to the first of the machine-wide and per-user Inno Setup 6 installs.
     [Parameter()]
-    [string] $InnoSetupPath = 'C:\Program Files (x86)\Inno Setup 6'
+    [string] $InnoSetupPath = (@("${env:ProgramFiles(x86)}\Inno Setup 6", "$env:ProgramFiles\Inno Setup 6",
+                                 "$env:LOCALAPPDATA\Programs\Inno Setup 6") |
+                               Where-Object { Test-Path (Join-Path $_ 'ISCC.exe') } | Select-Object -First 1),
+
+    # Authenticode-sign the DLL, the installer and its uninstaller with the one
+    # code signing certificate in the user's store (see deployment/SIGNING.md).
+    [Parameter()]
+    [switch] $Sign
 )
 
 $ErrorActionPreference = 'stop'
@@ -48,10 +56,12 @@ $installerPath = Join-Path $installerDir "svg_preview_$Architecture.exe"
 $cmakeArchMap = @{
     'x86' = 'Win32';
     'x64' = 'x64';
+    'arm64' = 'ARM64';
 }
 $rustTargetMap = @{
     'x86' = 'i686-pc-windows-msvc';
     'x64' = 'x86_64-pc-windows-msvc';
+    'arm64' = 'aarch64-pc-windows-msvc';
 }
 $cmakeConfigMap = @{
     'release' = 'Release';
@@ -69,7 +79,7 @@ function Find-CMake {
         throw 'cmake was not found on PATH and Visual Studio could not be located (vswhere missing).'
     }
 
-    $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+    $vsPath = & $vswhere -latest -prerelease -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
     if (-not $vsPath) {
         throw 'No Visual Studio installation with C++ tools was found.'
     }
@@ -103,6 +113,32 @@ function Initialize-Environment {
         # Setup "Inno Setup" build environment
         Use-InnoSetup -InstallPath $InnoSetupPath
     }
+
+    if ($Sign) {
+        $certificate = @(Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert)
+        if ($certificate.Count -ne 1) {
+            throw "-Sign needs exactly one code signing certificate, found $($certificate.Count): is the SimplySign Desktop session open?"
+        }
+        $script:signtool = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" |
+                            Sort-Object FullName -Descending | Select-Object -First 1).FullName
+        if (-not $script:signtool) {
+            throw 'signtool.exe not found: it comes with the Windows SDK.'
+        }
+        # SHA-256 with Certum's RFC 3161 time stamp, so signatures outlive the certificate.
+        $script:signArgs = @('sign', '/sha1', $certificate[0].Thumbprint, '/fd', 'SHA256',
+                             '/tr', 'http://time.certum.pl', '/td', 'SHA256')
+    }
+}
+
+function Assert-Signed([string] $File) {
+    & $script:signtool verify /pa /q $File
+    Assert-LastExitCode "The signature of $File does not verify"
+}
+
+function Invoke-Sign([string] $File) {
+    & $script:signtool @script:signArgs $File
+    Assert-LastExitCode "Failed to sign $File"
+    Assert-Signed $File
 }
 
 function Build-Resvg {
@@ -120,11 +156,30 @@ function Build-Resvg {
         Assert-LastExitCode 'Failed to checkout resvg version'
     }
 
+    # Add one function to the C API: an option that stops resvg from reading
+    # files an SVG names in <image href>. Without it a downloaded SVG could make
+    # Explorer open \\server\share paths, sending the user's NTLM credentials.
+    # data: URLs keep working. Re-applied on a clean file every build.
+    $cApi = Join-Path $resvgSrcDir 'crates/c-api/lib.rs'
+    git -C $resvgSrcDir checkout -- crates/c-api/lib.rs
+    Assert-LastExitCode 'Failed to reset the resvg C API'
+    Add-Content -Path $cApi -Value @'
+
+/// SVG Preview: never read files named by `<image href>` (local or UNC paths).
+#[unsafe(no_mangle)]
+pub extern "C" fn resvg_options_disable_external_files(opt: *mut resvg_options) {
+    cast_opt(opt).image_href_resolver.resolve_string = Box::new(|_, _| None);
+}
+'@
+
     $rustTarget = $rustTargetMap[$Architecture]
 
     rustup target add $rustTarget
     Assert-LastExitCode 'Failed to add rust target'
 
+    # Static CRT, matching CMAKE_MSVC_RUNTIME_LIBRARY in CMakeLists.txt.
+    $previousRustFlags = $env:RUSTFLAGS
+    $env:RUSTFLAGS = '-C target-feature=+crt-static'
     Push-Location (Join-Path $resvgSrcDir 'crates/c-api')
     try {
         cargo build --release --target $rustTarget
@@ -132,6 +187,7 @@ function Build-Resvg {
     }
     finally {
         Pop-Location
+        $env:RUSTFLAGS = $previousRustFlags
     }
 
     # Vendor the build products where CMake expects them.
@@ -163,17 +219,13 @@ function Build-Application {
     Assert-LastExitCode 'Failed to build the project'
 
     Copy-Item (Join-Path $buildDir "$cmakeConfig/SvgPreview.dll") $distDir -Force
+
+    if ($Sign) {
+        Invoke-Sign (Join-Path $distDir 'SvgPreview.dll')
+    }
 }
 
 function Publish-Application {
-
-    Write-Verbose 'Downloading the Visual C++ runtime redistributable.'
-
-    # The installer runs vc_redist before registering the DLL (issue #75).
-    $vcRedist = Join-Path $distDir "vc_redist.$Architecture.exe"
-    if (-not (Test-Path $vcRedist)) {
-        Invoke-WebRequest -Uri "https://aka.ms/vs/17/release/vc_redist.$Architecture.exe" -OutFile $vcRedist
-    }
 
     Write-Verbose 'Gathering licenses'
 
@@ -189,8 +241,16 @@ function Build-Installer {
     Push-Location $rootFolder
     try {
         $issFile = Join-Path $rootFolder "deployment/${ProjectName}.iss"
-        iscc "/darch=$Architecture" "$issFile" | Write-Verbose
+        if ($Sign) {
+            Assert-Signed (Join-Path $distDir 'SvgPreview.dll')
+        }
+        # Signed: Inno Setup signs the uninstaller it embeds, then the installer ($q is a quote, $f the file).
+        $signed = if ($Sign) { '/DSign', "/Ssign=`$q$script:signtool`$q $($script:signArgs -join ' ') `$f" } else { @() }
+        iscc "/darch=$Architecture" @signed "$issFile" | Write-Verbose
         Assert-LastExitCode 'Failed to build installer'
+        if ($Sign) {
+            Assert-Signed $installerPath
+        }
     }
     finally {
         Pop-Location
@@ -199,9 +259,8 @@ function Build-Installer {
 
 Initialize-Environment
 
-# Authenticode signing is performed by the CI between these stages
-# (the DLL is signed before it is packaged, the installer after it is built),
-# which is why the build can be run one stage at a time.
+# With -Sign the DLL is signed before it is packaged and the installer after it
+# is built. The stages can also run one at a time, to sign the DLL elsewhere.
 if ($Stage -ne 'Installer') {
     Build-Resvg
     Build-Application

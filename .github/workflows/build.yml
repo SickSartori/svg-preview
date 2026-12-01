@@ -8,21 +8,37 @@ on:
 
 jobs:
   build:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            os: windows-latest
+          # Native ARM64 runner, so the harness below runs the ARM64 DLL for real.
+          - arch: arm64
+            os: windows-11-arm
+    runs-on: ${{ matrix.os }}
 
     steps:
       - uses: actions/checkout@v4
 
-      # windows-latest already ships VS2022, Rust (rustup) and Inno Setup 6.
-      - name: Build DLL and installer
-        shell: pwsh
-        run: .\deployment\Build.ps1 -Verbose -Architecture x64
-
-      - name: Render every test sample through the DLL
+      # The images ship VS and Rust (rustup); Inno Setup 6 may be missing on ARM64.
+      - name: Install Inno Setup if missing
         shell: pwsh
         run: |
-          $harness = "var\build\x64\Release\ThumbnailTestHarness.exe"
-          $dll = "var\build\x64\Release\SvgPreview.dll"
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+
+      - name: Build DLL and installer
+        shell: pwsh
+        run: .\deployment\Build.ps1 -Verbose -Architecture ${{ matrix.arch }}
+
+      - name: Render every test sample through the DLL (thumbnail, preview pane, properties)
+        shell: pwsh
+        run: |
+          $harness = "var\build\${{ matrix.arch }}\Release\ThumbnailTestHarness.exe"
+          $dll = "var\build\${{ matrix.arch }}\Release\SvgPreview.dll"
           New-Item -ItemType Directory -Force var\thumbs | Out-Null
           $failed = 0
           Get-ChildItem test -Recurse -Include *.svg,*.svgz -File | ForEach-Object {
@@ -31,17 +47,45 @@ jobs:
               Write-Host "::error::thumbnail failed for $($_.FullName)"
               $failed++
             }
+            & $harness $dll $_.FullName "var\thumbs\$($_.BaseName)$($_.Extension.Replace('.','_'))_preview.png" 256 preview
+            if ($LASTEXITCODE -ne 0) {
+              Write-Host "::error::preview failed for $($_.FullName)"
+              $failed++
+            }
+            & $harness $dll $_.FullName "var\thumbs\unused.png" 256 props
+            if ($LASTEXITCODE -ne 0) {
+              Write-Host "::error::properties failed for $($_.FullName)"
+              $failed++
+            }
           }
           if ($failed -gt 0) { exit 1 }
+
+      - name: Check that an SVG cannot make the DLL read a file
+        shell: pwsh
+        run: |
+          $harness = "var\build\${{ matrix.arch }}\Release\ThumbnailTestHarness.exe"
+          $dll = "var\build\${{ matrix.arch }}\Release\SvgPreview.dll"
+          & $harness $dll test\security\external-image.svg var\external.png 64
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Add-Type -AssemblyName System.Drawing
+          $bitmap = [System.Drawing.Bitmap]::new((Resolve-Path var\external.png).Path)
+          for ($y = 0; $y -lt $bitmap.Height; $y++) {
+            for ($x = 0; $x -lt $bitmap.Width; $x++) {
+              if ($bitmap.GetPixel($x, $y).A -ne 0) {
+                Write-Host "::error::the external image was loaded"
+                exit 1
+              }
+            }
+          }
 
       - name: Upload installer
         uses: actions/upload-artifact@v4
         with:
-          name: svg_preview_x64
-          path: var/installer/svg_preview_x64.exe
+          name: svg_preview_${{ matrix.arch }}
+          path: var/installer/svg_preview_${{ matrix.arch }}.exe
 
       - name: Upload rendered thumbnails
         uses: actions/upload-artifact@v4
         with:
-          name: rendered-thumbnails
+          name: rendered-thumbnails-${{ matrix.arch }}
           path: var/thumbs/*.png
