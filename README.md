@@ -64,7 +64,7 @@ Installing SVG Preview automatically removes previous versions, including the or
 
 ### Code signing
 
-From version 2.0.2 the installer, its uninstaller and the DLL are Authenticode-signed with a Certum Open Source Developer certificate issued to Gabriel Sartori. Earlier releases are unsigned, so Windows SmartScreen may show an "unknown publisher" prompt for them. See [deployment/SIGNING.md](deployment/SIGNING.md) for details.
+From version 2.1.0 the installer, its uninstaller and the DLL are Authenticode-signed with a Certum Open Source Developer certificate issued to Gabriel Sartori. Earlier releases are unsigned, so Windows SmartScreen may show an "unknown publisher" prompt for them. See [deployment/SIGNING.md](deployment/SIGNING.md) for details.
 
 ## Troubleshooting
 
